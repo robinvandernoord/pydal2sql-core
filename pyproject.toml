@@ -19,11 +19,11 @@ classifiers = [
 ]
 dependencies = [
     "rich",
-    "pydal >= 20260520.0, < 20261107.0", # 20261107.0 (backend-based layout) is not stable yet; pydal_compat handles both once unpinned
+    "pydal >= 20260520.0",
     "black",
     "GitPython",
     "witchery >= 0.3.0",
-    "TypeDAL",
+    "TypeDAL >= 6.1.2", # first release that imports from both pydal layouts
 ]
 version = "0.7.4"
 
@@ -36,7 +36,7 @@ dev = [
 ]
 
 typedal = [
-    "TypeDAL",
+    "TypeDAL >= 6.1.2", # first release that imports from both pydal layouts
 ]
 
 all = [
