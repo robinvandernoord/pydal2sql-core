@@ -137,16 +137,17 @@ def _build_dummy_migrator(_driver_name: SUPPORTED_DATABASE_TYPES_WITH_ALIASES, /
         commit_on_alter_table = True
 
         @property
-        def types(self):
+        def types(self) -> UniversalSet:
             # special type that ensures 'x in types' is always true
             return UniversalSet(self._types)
 
-    adapter = DummyAdapter(db, "", adapter_args={"driver": installed_driver})
+    # the adapter's __init__ is untyped on the new pydal layout
+    adapter = DummyAdapter(db, "", adapter_args={"driver": installed_driver})  # type: ignore[no-untyped-call, unused-ignore]
 
     adapter.dialect = sql_dialect(adapter)
     db._adapter = adapter
 
-    dummy_migrator = Migrator(adapter)
+    dummy_migrator = Migrator(adapter)  # type: ignore[no-untyped-call]  # pydal's Migrator.__init__ is untyped
 
     return _modify_migrator(dummy_migrator)
 
@@ -175,7 +176,8 @@ def generate_create_statement(
     with TempdirOrExistingDir(db_folder) as db_folder:
         migrator = _build_dummy_migrator(db_type, db_folder=db_folder)
 
-        sql: str = migrator.create_table(
+        # create_table is untyped on the old pydal layout
+        sql: str = migrator.create_table(  # type: ignore[no-untyped-call, unused-ignore]
             define_table,
             migrate=False,
             fake_migrate=True,
@@ -216,13 +218,16 @@ def sql_fields_through_tablefile(
     with TempdirOrExistingDir(db_folder) as db_folder:
         migrator = _build_dummy_migrator(db_type, db_folder=db_folder)
 
-        migrator.create_table(
+        # create_table is untyped on the old pydal layout
+        migrator.create_table(  # type: ignore[no-untyped-call, unused-ignore]
             define_table,
             migrate=True,
             fake_migrate=True,
         )
 
-        with (Path(db_folder) / define_table._dbt).open("rb") as tfile:
+        # `_dbt` (the .table file path) is set at runtime; Table's attribute access types it as Field
+        table_file = typing.cast(str, define_table._dbt)
+        with (Path(db_folder) / table_file).open("rb") as tfile:
             loaded_tables = pickle.load(tfile)  # nosec B301
 
     return typing.cast(dict[str, Any], loaded_tables)
@@ -282,7 +287,8 @@ def generate_alter_statement(
             define_table_old._db = migrator.db
             define_table_new._db = migrator.db
 
-            migrator.migrate_table(
+            # migrate_table is untyped on the old pydal layout
+            migrator.migrate_table(  # type: ignore[no-untyped-call, unused-ignore]
                 define_table_new,
                 new_fields,
                 old_fields,

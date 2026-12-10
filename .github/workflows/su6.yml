@@ -5,24 +5,30 @@ on:
       - master
 jobs:
   check:
-    name: Check with `su6 all` (pydal ${{ matrix.pydal.name }})
+    name: Check with `su6 all` (python ${{ matrix.python-version }}, pydal ${{ matrix.pydal.name }})
     runs-on: ubuntu-latest
+    # newest python: run it, but do not let it block the workflow
+    continue-on-error: ${{ matrix.python-version == '3.15' }}
     strategy:
       fail-fast: false
       matrix:
+        python-version: ['3.12', '3.13', '3.14', '3.15']
         # pydal 20261107.0 moved adapters/dialects into pydal.backend_base and pydal.backends;
-        # pydal2sql_core.pydal_compat supports both layouts, so test the old layout and the newest release.
+        # pydal2sql_core.pydal_compat supports both layouts, so test the old layout and the newest
+        # release that the pydal requirement in pyproject.toml allows.
         pydal:
           - name: 'old layout (20260520.0)'
             spec: 'pydal==20260520.0'
-          - name: 'latest'
-            spec: 'pydal>=20261107.0'
+          - name: 'newest allowed'
+            spec: 'pydal'
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-python@v4
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
-          python-version: '3.12'
-          cache: 'pip' # caching pip dependencies
-      - run: pip install su6[all] .[dev] "${{ matrix.pydal.spec }}"
-      - run: pip list | grep -iE '^(pydal|typedal) '
+          python-version: ${{ matrix.python-version }}
+          activate-environment: true
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      - run: uv pip install "su6[all]" ".[dev]" "${{ matrix.pydal.spec }}"
+      - run: uv pip list | grep -iE '^(pydal|typedal) '
       - run: su6 all --coverage 100 --no-stop-after-first-failure

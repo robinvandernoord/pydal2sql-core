@@ -24,7 +24,8 @@ SUPPORTED_OUTPUT_FORMATS = _SUPPORTED_OUTPUT_FORMATS | None
 DEFAULT_OUTPUT_FORMAT: SUPPORTED_OUTPUT_FORMATS = "default"
 
 
-class SQLAdapter(_SQLAdapter):  # type: ignore
+# On the old pydal layout the base class is untyped (Any); on the new layout it is typed.
+class SQLAdapter(_SQLAdapter):  # type: ignore[misc, unused-ignore]
     """
     Typing friendly version of pydal's SQL Adapter.
     """
@@ -33,11 +34,21 @@ class SQLAdapter(_SQLAdapter):  # type: ignore
 empty = Empty()
 
 
-class UniversalSet(dict):
-    def __contains__(self, _) -> bool:
+class UniversalSet(dict[str, Any]):
+    """
+    Dict that claims to contain every key and falls back to returning the key itself.
+    """
+
+    def __contains__(self, _: object) -> bool:
+        """
+        Every key is considered present.
+        """
         return True
 
-    def __getitem__(self, item):
+    def __getitem__(self, item: str) -> Any:
+        """
+        Return the stored value, or the key itself if it is missing.
+        """
         try:
             return super().__getitem__(item)
         except KeyError:
@@ -50,7 +61,8 @@ class CustomAdapter(SQLAdapter):
     Adapter that prevents actual queries.
     """
 
-    drivers = ("sqlite3",)
+    # the new pydal layout annotates `BaseAdapter.drivers` as an empty tuple
+    drivers = ("sqlite3",)  # type: ignore[assignment, unused-ignore]
 
     def _log_attempt(self) -> None:
         from .state import state
@@ -59,8 +71,10 @@ class CustomAdapter(SQLAdapter):
             warnings.warn("Prevented attempt to execute query while migrating.")
 
     @property
-    def types(self):
-        # special type that ensures 'x in types' is always true
+    def types(self) -> UniversalSet:
+        """
+        Special type that ensures 'x in types' is always true.
+        """
         return UniversalSet(super().types)
 
     def id_query(self, _: Any) -> Empty:  # pragma: no cover
@@ -101,7 +115,10 @@ class DummyDAL(pydal.DAL):  # type: ignore
         Replace dal._adapter with a custom adapter that doesn't run queries.
         """
         if item == "_adapter":
-            return CustomAdapter(self, "", adapter_args={"driver": "sqlite3"}, driver_args="")
+            # the adapter's __init__ is untyped on the new pydal layout
+            return CustomAdapter(  # type: ignore[no-untyped-call, unused-ignore]
+                self, "", adapter_args={"driver": "sqlite3"}, driver_args=""
+            )
 
         return super().__getattribute__(item)
 
@@ -115,7 +132,8 @@ class DummyDAL(pydal.DAL):  # type: ignore
 try:
     import typedal
 
-    class DummyTypeDAL(typedal.TypeDAL, DummyDAL):
+    # DummyDAL.__call__ intentionally differs from TypeDAL.__call__ (it must not build a query)
+    class DummyTypeDAL(typedal.TypeDAL, DummyDAL):  # type: ignore[misc]
         """
         Variant of DummyDAL for TypeDAL.
         """

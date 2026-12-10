@@ -528,15 +528,17 @@ def default_sql_renderer(context: RenderContext) -> str:
     Default SQL renderer used by handle_cli.
     """
     output = io.StringIO()
+    # RenderContext.db_type is a plain str; generate_sql validates the value at runtime
+    _db_type = typing.cast(SUPPORTED_DATABASE_TYPES_WITH_ALIASES, context.db_type)
 
     for table in context.tables:
         print("-- start ", table, "--", file=output)
         if table in context.db_old and table in context.db_new:
-            print(generate_sql(context.db_old[table], context.db_new[table], db_type=context.db_type), file=output)
+            print(generate_sql(context.db_old[table], context.db_new[table], db_type=_db_type), file=output)
         elif table in context.db_old:
             print(f"DROP TABLE {table};", file=output)
         else:
-            print(generate_sql(context.db_new[table], db_type=context.db_type), file=output)
+            print(generate_sql(context.db_new[table], db_type=_db_type), file=output)
         print("-- END OF MIGRATION --", file=output)
 
     output.seek(0)
@@ -786,8 +788,7 @@ def _handle_relation_error(error: KeyError) -> tuple[str, str]:
         t,
         """
     db.define_table('%s', redefine=True)
-    """
-        % t,
+    """ % t,
     )
 
 
@@ -986,7 +987,7 @@ def render_schema_from_code(
             retry_counter = 0
         finally:
             # reset:
-            typing.TYPE_CHECKING = False
+            typing.TYPE_CHECKING = False  # type: ignore[misc]  # intentionally reassigning the Final constant
 
         if retry_counter < 1:  # pragma: no cover
             rich.print(
@@ -1052,7 +1053,7 @@ def handle_cli(
 def find_file_contents(
     filename: Optional[str] = None,
     function: Optional[str | tuple[str, ...]] = None,
-    prompt_description="table definition",
+    prompt_description: str = "table definition",
     found_functions: list[str] | None = None,
     default_version: str = "stdin",
     file_version: Optional[str] = None,
@@ -1158,7 +1159,7 @@ def core_create(
     Raises:
         ValueError: If the source file cannot be found or if no tables could be found in the code.
     """
-    mut_functions = []
+    mut_functions: list[str] = []
     text = find_file_contents(
         filename,
         function,
