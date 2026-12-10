@@ -221,7 +221,8 @@ def _get_pydal2sql_config(overwrites: dict[str, Any], toml_path: Optional[str | 
     with open(toml_path, "rb") as f:
         full_config = tomli.load(f)
 
-    tool_config = full_config["tool"]
+    # a pyproject.toml without a [tool] table (or without [tool.pydal2sql]) is fine: that just means defaults.
+    tool_config = full_config.get("tool", {})
 
     config = configuraptor.load_into(Config, tool_config, key="pydal2sql")
 
@@ -231,12 +232,28 @@ def _get_pydal2sql_config(overwrites: dict[str, Any], toml_path: Optional[str | 
     return config
 
 
+def _get_default_config(overwrites: dict[str, Any]) -> Config:
+    """
+    Build a Config with only default values, updated with the cli arguments.
+
+    Config (a configuraptor TypedConfig) does not accept keyword arguments,
+    so the overwrites have to be applied with .update() instead of Config(**overwrites).
+    """
+    config = Config()
+    config.update(**overwrites)
+    return config
+
+
 def get_pydal2sql_config(toml_path: str = None, verbosity: Verbosity = DEFAULT_VERBOSITY, **overwrites: Any) -> Config:
     """
     Load the relevant pyproject.toml config settings.
 
+    When there is nothing to load (no pyproject.toml found, or no [tool.pydal2sql] section in it),
+    the defaults are used. That is a normal situation, so it does not warn or raise at any verbosity.
+
     Args:
-        verbosity: if something goes wrong, level 3+ will show a warning and 4+ will raise the exception.
+        verbosity: if something goes wrong (e.g. invalid toml or a missing --config file),
+                level 3+ will show a warning and 4+ will raise the exception.
         toml_path: --config can be used to use a different file than ./pyproject.toml
         overwrites (dict[str, Any): cli arguments can overwrite the config toml.
                 If a value is None, the key is not overwritten.
@@ -245,9 +262,7 @@ def get_pydal2sql_config(toml_path: str = None, verbosity: Verbosity = DEFAULT_V
     overwrites = configuraptor.convert_config(overwrites)
 
     try:
-        if config := _get_pydal2sql_config(overwrites, toml_path=toml_path):
-            return config
-        raise ValueError("Falsey config?")
+        config = _get_pydal2sql_config(overwrites, toml_path=toml_path)
     except Exception as e:
         # something went wrong parsing config, use defaults
         if verbosity > 3:
@@ -256,7 +271,13 @@ def get_pydal2sql_config(toml_path: str = None, verbosity: Verbosity = DEFAULT_V
         elif verbosity > 2:
             # verbosity = verbose
             print("Error parsing pyproject.toml, falling back to defaults.", file=sys.stderr)
-        return Config(**overwrites)
+        config = None
+
+    if config is None:
+        # no (usable) config file: defaults + cli arguments
+        return _get_default_config(overwrites)
+
+    return config
 
 
 @dataclass()
