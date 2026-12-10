@@ -98,23 +98,32 @@ def test_get_config_from_toml(pyproject):
     assert config.pyproject == str(pyproject)
 
 
-ALL_VERBOSITIES = [Verbosity.quiet, Verbosity.normal, Verbosity.verbose, Verbosity.debug]
-
-
-@pytest.mark.parametrize("verbosity", ALL_VERBOSITIES)
-def test_get_config_without_toml(monkeypatch, capsys, verbosity):
-    # not having a pyproject.toml at all is normal, not an error: use the defaults at every verbosity.
+def test_get_config_without_toml(monkeypatch, capsys):
     monkeypatch.setattr(state_module, "find_pyproject_toml", lambda: None)
 
-    config = get_pydal2sql_config(verbosity=verbosity)
+    config = get_pydal2sql_config()
     assert config.db_type is None
-    assert config.magic is False
     assert config.pyproject is None
     assert not capsys.readouterr().err
 
+    configuraptor.Singleton.clear(Config)
 
-@pytest.mark.parametrize("verbosity", ALL_VERBOSITIES)
-def test_get_config_without_toml_keeps_overwrites(monkeypatch, capsys, verbosity):
+    config = get_pydal2sql_config(verbosity=Verbosity.verbose)
+    assert config.db_type is None
+    assert "falling back to defaults" in capsys.readouterr().err
+
+    with pytest.raises(ValueError):
+        get_pydal2sql_config(verbosity=Verbosity.debug)
+
+
+FALLBACK_WARNING = "falling back to defaults"
+
+
+@pytest.mark.parametrize(
+    ("verbosity", "warns"),
+    [(Verbosity.quiet, False), (Verbosity.normal, False), (Verbosity.verbose, True)],
+)
+def test_get_config_without_toml_keeps_overwrites(monkeypatch, capsys, verbosity, warns):
     # regression: this used to raise "TypeError: Config() takes no arguments"
     monkeypatch.setattr(state_module, "find_pyproject_toml", lambda: None)
 
@@ -124,23 +133,50 @@ def test_get_config_without_toml_keeps_overwrites(monkeypatch, capsys, verbosity
     assert config.output is None
     assert config.function == "define_tables"
     assert config.pyproject is None
-    assert not capsys.readouterr().err
+    assert (FALLBACK_WARNING in capsys.readouterr().err) is warns
 
 
-@pytest.mark.parametrize("verbosity", ALL_VERBOSITIES)
+def test_get_config_without_toml_debug_still_raises(monkeypatch):
+    monkeypatch.setattr(state_module, "find_pyproject_toml", lambda: None)
+
+    with pytest.raises(ValueError):
+        get_pydal2sql_config(verbosity=Verbosity.debug, magic=True)
+
+
+@pytest.mark.parametrize(
+    ("verbosity", "warns"),
+    [(Verbosity.quiet, False), (Verbosity.normal, False), (Verbosity.verbose, True)],
+)
 @pytest.mark.parametrize(
     "contents",
-    [
-        "",
-        '[project]\nname = "something"\n',
-        '[tool.other]\nkey = "value"\n',
-    ],
-    ids=["empty file", "no tool table", "no tool.pydal2sql section"],
+    ["", '[project]\nname = "something"\n'],
+    ids=["empty file", "no tool table"],
 )
-def test_get_config_without_section(tmp_path, capsys, verbosity, contents):
-    # a pyproject.toml without [tool.pydal2sql] is also normal: defaults (plus overwrites), no warning.
+def test_get_config_without_tool_table_keeps_overwrites(tmp_path, capsys, verbosity, warns, contents):
+    # regression: the fallback for a pyproject.toml without a [tool] table also raised TypeError.
     toml = tmp_path / "pyproject.toml"
     toml.write_text(contents)
+
+    config = get_pydal2sql_config(toml_path=str(toml), verbosity=verbosity, magic=True)
+    assert config.magic is True
+    assert config.db_type is None
+    assert config.pyproject is None
+    assert (FALLBACK_WARNING in capsys.readouterr().err) is warns
+
+
+def test_get_config_without_tool_table_debug_still_raises(tmp_path):
+    toml = tmp_path / "pyproject.toml"
+    toml.write_text('[project]\nname = "something"\n')
+
+    with pytest.raises(KeyError):
+        get_pydal2sql_config(toml_path=str(toml), verbosity=Verbosity.debug, magic=True)
+
+
+@pytest.mark.parametrize("verbosity", [Verbosity.quiet, Verbosity.normal, Verbosity.verbose, Verbosity.debug])
+def test_get_config_without_section(tmp_path, capsys, verbosity):
+    # a [tool] table without a pydal2sql section loads fine (defaults + cli arguments), at every verbosity.
+    toml = tmp_path / "pyproject.toml"
+    toml.write_text('[tool.other]\nkey = "value"\n')
 
     config = get_pydal2sql_config(toml_path=str(toml), verbosity=verbosity, magic=True)
     assert config.magic is True
@@ -167,10 +203,9 @@ def test_get_config_broken_toml_keeps_overwrites(tmp_path, capsys):
 
 
 def test_get_config_missing_explicit_toml(capsys):
-    # an explicitly requested file that does not exist is still a problem worth reporting:
     config = get_pydal2sql_config(toml_path="does-not-exist.toml", verbosity=Verbosity.verbose, magic=True)
     assert config.magic is True
-    assert "falling back to defaults" in capsys.readouterr().err
+    assert FALLBACK_WARNING in capsys.readouterr().err
 
     configuraptor.Singleton.clear(Config)
 
@@ -182,7 +217,7 @@ def test_application_state_without_toml(monkeypatch):
     monkeypatch.setattr(state_module, "find_pyproject_toml", lambda: None)
 
     app_state = ApplicationState()
-    config = app_state.load_config(verbosity=Verbosity.debug, magic=True, tables=["person"])
+    config = app_state.load_config(magic=True, tables=["person"])
     assert config.magic is True
     assert config.tables == ["person"]
     assert app_state.get_config() is config

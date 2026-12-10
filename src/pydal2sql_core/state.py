@@ -221,8 +221,7 @@ def _get_pydal2sql_config(overwrites: dict[str, Any], toml_path: Optional[str | 
     with open(toml_path, "rb") as f:
         full_config = tomli.load(f)
 
-    # a pyproject.toml without a [tool] table (or without [tool.pydal2sql]) is fine: that just means defaults.
-    tool_config = full_config.get("tool", {})
+    tool_config = full_config["tool"]
 
     config = configuraptor.load_into(Config, tool_config, key="pydal2sql")
 
@@ -248,12 +247,8 @@ def get_pydal2sql_config(toml_path: str = None, verbosity: Verbosity = DEFAULT_V
     """
     Load the relevant pyproject.toml config settings.
 
-    When there is nothing to load (no pyproject.toml found, or no [tool.pydal2sql] section in it),
-    the defaults are used. That is a normal situation, so it does not warn or raise at any verbosity.
-
     Args:
-        verbosity: if something goes wrong (e.g. invalid toml or a missing --config file),
-                level 3+ will show a warning and 4+ will raise the exception.
+        verbosity: if something goes wrong, level 3+ will show a warning and 4+ will raise the exception.
         toml_path: --config can be used to use a different file than ./pyproject.toml
         overwrites (dict[str, Any): cli arguments can overwrite the config toml.
                 If a value is None, the key is not overwritten.
@@ -262,7 +257,9 @@ def get_pydal2sql_config(toml_path: str = None, verbosity: Verbosity = DEFAULT_V
     overwrites = configuraptor.convert_config(overwrites)
 
     try:
-        config = _get_pydal2sql_config(overwrites, toml_path=toml_path)
+        if config := _get_pydal2sql_config(overwrites, toml_path=toml_path):
+            return config
+        raise ValueError("Falsey config?")
     except Exception as e:
         # something went wrong parsing config, use defaults
         if verbosity > 3:
@@ -271,13 +268,7 @@ def get_pydal2sql_config(toml_path: str = None, verbosity: Verbosity = DEFAULT_V
         elif verbosity > 2:
             # verbosity = verbose
             print("Error parsing pyproject.toml, falling back to defaults.", file=sys.stderr)
-        config = None
-
-    if config is None:
-        # no (usable) config file: defaults + cli arguments
         return _get_default_config(overwrites)
-
-    return config
 
 
 @dataclass()
