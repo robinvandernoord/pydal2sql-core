@@ -1,3 +1,7 @@
+"""
+Application state and pyproject.toml config loading for the pydal2sql cli.
+"""
+
 import inspect
 import operator
 import sys

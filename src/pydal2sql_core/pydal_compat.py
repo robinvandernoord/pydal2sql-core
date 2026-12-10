@@ -19,10 +19,17 @@ if PYDAL_BACKENDS_LAYOUT:  # pragma: no cover
     from pydal.backends.postgres import Postgres, PostgresDialect
     from pydal.backends.sqlite import SQLite, SQLiteDialect
 else:  # pragma: no cover
-    from pydal.adapters import MySQL, SQLAdapter, SQLite
-    from pydal.adapters import Postgre as Postgres
-    from pydal.dialects import Dialect, MySQLDialect, SQLDialect, SQLiteDialect
-    from pydal.dialects import PostgreDialect as PostgresDialect
+    # Import from the defining submodules: the package `__init__` modules have no `__all__`, so mypy
+    # would reject the implicit re-exports. The `no-redef` ignores are only needed on the new layout.
+    from pydal.adapters.base import SQLAdapter  # type: ignore[no-redef, unused-ignore]
+    from pydal.adapters.mysql import MySQL
+    from pydal.adapters.postgres import Postgre as Postgres
+    from pydal.adapters.sqlite import SQLite
+    from pydal.dialects import Dialect  # type: ignore[no-redef, unused-ignore]
+    from pydal.dialects.base import SQLDialect  # type: ignore[no-redef, unused-ignore]
+    from pydal.dialects.mysql import MySQLDialect
+    from pydal.dialects.postgre import PostgreDialect as PostgresDialect
+    from pydal.dialects.sqlite import SQLiteDialect
 
 __all__ = [
     "PYDAL_BACKENDS_LAYOUT",

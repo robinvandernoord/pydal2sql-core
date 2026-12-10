@@ -116,7 +116,7 @@ def TempdirOrExistingDir(folder_path: typing.Optional[str | Path] = None) -> typ
         yield folder_path
 
 
-def detect_typedal(code: str):
+def detect_typedal(code: str) -> bool:
     """
     Check if TypeDAL is imported somewhere in the code.
     """
