@@ -29,7 +29,7 @@ jobs:
           activate-environment: true
           enable-cache: true
           cache-dependency-glob: pyproject.toml
-      - run: uv pip install --prerelease=allow ".[dev]" "${{ matrix.pydal.spec }}"
+      - run: uv pip install ".[dev]" "${{ matrix.pydal.spec }}"
       - run: uv pip list | grep -iE '^(pydal|typedal) '
       # ruff + ty
       - run: edwh lint --output ci
