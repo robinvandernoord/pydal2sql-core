@@ -22,12 +22,12 @@ from .pydal_compat import (
     SQLite,
     SQLiteDialect,
 )
+from .pydal_compat import SQLAdapter as PydalSQLAdapter
 from .types import (
     SUPPORTED_DATABASE_TYPES,
     SUPPORTED_DATABASE_TYPES_WITH_ALIASES,
     CustomAdapter,
     DummyDAL,
-    SQLAdapter,
     UniversalSet,
 )
 
@@ -108,7 +108,7 @@ def _build_dummy_migrator(_driver_name: SUPPORTED_DATABASE_TYPES_WITH_ALIASES, /
             f"Choose one of {get_typing_args(SUPPORTED_DATABASE_TYPES_WITH_ALIASES)}"
         )
 
-    adapters_per_database: dict[str, typing.Type[SQLAdapter]] = {
+    adapters_per_database: dict[str, typing.Type[PydalSQLAdapter]] = {
         "psycopg2": Postgres,
         "sqlite3": SQLite,
         "pymysql": MySQL,
@@ -137,7 +137,7 @@ def _build_dummy_migrator(_driver_name: SUPPORTED_DATABASE_TYPES_WITH_ALIASES, /
         commit_on_alter_table = True
 
         @property
-        def types(self):
+        def types(self) -> UniversalSet:
             # special type that ensures 'x in types' is always true
             return UniversalSet(self._types)
 
@@ -152,10 +152,15 @@ def _build_dummy_migrator(_driver_name: SUPPORTED_DATABASE_TYPES_WITH_ALIASES, /
 
 
 def generate_create_statement(
-    define_table: Table, db_type: SUPPORTED_DATABASE_TYPES_WITH_ALIASES = None, *, db_folder: str = None
+    define_table: Table,
+    db_type: typing.Optional[SUPPORTED_DATABASE_TYPES_WITH_ALIASES] = None,
+    *,
+    db_folder: typing.Optional[str] = None,
 ) -> str:
     """
-    Given a Table object (result of `db.define_table('mytable')` or simply db.mytable) \
+    Generate the `CREATE TABLE` SQL for a Table object in the dialect of a db type.
+
+    Given a Table object (result of `db.define_table('mytable')` or simply db.mytable)
        and a db type (e.g. postgres, sqlite, mysql), generate the `CREATE TABLE` SQL for that dialect.
 
     If no db_type is supplied, the type is guessed from the specified table.
@@ -187,7 +192,7 @@ def generate_create_statement(
 def sql_fields_through_tablefile(
     define_table: Table,
     db_folder: typing.Optional[str | Path] = None,
-    db_type: SUPPORTED_DATABASE_TYPES_WITH_ALIASES = None,
+    db_type: typing.Optional[SUPPORTED_DATABASE_TYPES_WITH_ALIASES] = None,
 ) -> dict[str, Any]:
     """
     Generate SQL fields for the given `Table` object by simulating migration via a table file.
@@ -222,8 +227,10 @@ def sql_fields_through_tablefile(
             fake_migrate=True,
         )
 
-        with (Path(db_folder) / define_table._dbt).open("rb") as tfile:
-            loaded_tables = pickle.load(tfile)  # nosec B301
+        # `_dbt` (the .table file path) is set at runtime; Table's attribute access types it as Field
+        table_file = typing.cast(str, define_table._dbt)
+        with (Path(db_folder) / table_file).open("rb") as tfile:
+            loaded_tables = pickle.load(tfile)  # noqa: S301  # our own .table file
 
     return typing.cast(dict[str, Any], loaded_tables)
 
@@ -232,9 +239,9 @@ def generate_alter_statement(
     define_table_old: Table,
     define_table_new: Table,
     /,
-    db_type: SUPPORTED_DATABASE_TYPES_WITH_ALIASES = None,
+    db_type: typing.Optional[SUPPORTED_DATABASE_TYPES_WITH_ALIASES] = None,
     *,
-    db_folder: str = None,
+    db_folder: typing.Optional[str] = None,
 ) -> str:
     """
     Generate SQL ALTER statements to update the `define_table_old` to `define_table_new`.
@@ -312,9 +319,9 @@ def generate_sql(
     define_table: Table,
     define_table_new: typing.Optional[Table] = None,
     /,
-    db_type: SUPPORTED_DATABASE_TYPES_WITH_ALIASES = None,
+    db_type: typing.Optional[SUPPORTED_DATABASE_TYPES_WITH_ALIASES] = None,
     *,
-    db_folder: str = None,
+    db_folder: typing.Optional[str] = None,
 ) -> str:
     """
     Generate SQL statements based on the provided `Table` object or a comparison of two `Table` objects.

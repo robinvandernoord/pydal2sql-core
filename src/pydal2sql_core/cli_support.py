@@ -100,7 +100,7 @@ def print_if_interactive(*args: Any, pretty: bool = True, **kwargs: Any) -> None
         )
 
 
-def find_git_root(at: str = None) -> Optional[Path]:
+def find_git_root(at: Optional[str] = None) -> Optional[Path]:
     """
     Find the root directory of the Git repository.
 
@@ -116,7 +116,7 @@ def find_git_root(at: str = None) -> Optional[Path]:
     return folder
 
 
-def find_git_repo(repo: Repo = None, at: str = None) -> Repo:
+def find_git_repo(repo: Optional[Repo] = None, at: Optional[str] = None) -> Repo:
     """
     Find the Git repository instance.
 
@@ -134,7 +134,7 @@ def find_git_repo(repo: Repo = None, at: str = None) -> Repo:
     return Repo(str(root))
 
 
-def latest_commit(repo: Repo = None) -> Commit:
+def latest_commit(repo: Optional[Repo] = None) -> Commit:
     """
     Get the latest commit in the Git repository.
 
@@ -148,7 +148,7 @@ def latest_commit(repo: Repo = None) -> Commit:
     return repo.head.commit
 
 
-def commit_by_id(commit_hash: str, repo: Repo = None) -> Commit:
+def commit_by_id(commit_hash: str, repo: Optional[Repo] = None) -> Commit:
     """
     Get a specific commit in the Git repository by its hash or name.
 
@@ -191,7 +191,7 @@ def read_blob(file: Blob) -> str:
         return f.read().decode()
 
 
-def get_file_for_commit(filename: str, commit_version: str = "latest", repo: Repo = None) -> str:
+def get_file_for_commit(filename: str, commit_version: str = "latest", repo: Optional[Repo] = None) -> str:
     """
     Get the contents of a file in the Git repository at a specific commit version.
 
@@ -211,7 +211,7 @@ def get_file_for_commit(filename: str, commit_version: str = "latest", repo: Rep
     relative_file_path = file_path.removeprefix(f"{repo.working_dir}/")
 
     file_at_commit = commit.tree / relative_file_path
-    return read_blob(file_at_commit)
+    return read_blob(typing.cast(Blob, file_at_commit))
 
 
 def get_file_for_version(filename: str, version: str, prompt_description: str = "", with_git: bool = True) -> str:
@@ -222,6 +222,7 @@ def get_file_for_version(filename: str, version: str, prompt_description: str = 
         filename (str): The path of the file to retrieve.
         version (str): The version specifier, which can be "current", "stdin", or a commit hash/branch name.
         prompt_description (str, optional): A description to display when asking for input from stdin.
+        with_git (bool, optional): Whether to look up `version` in git; if False, the current file is read.
 
     Returns:
         str: The contents of the file as a string.
@@ -528,15 +529,17 @@ def default_sql_renderer(context: RenderContext) -> str:
     Default SQL renderer used by handle_cli.
     """
     output = io.StringIO()
+    # RenderContext.db_type is a plain str; generate_sql validates the value at runtime
+    _db_type = typing.cast(SUPPORTED_DATABASE_TYPES_WITH_ALIASES, context.db_type)
 
     for table in context.tables:
         print("-- start ", table, "--", file=output)
         if table in context.db_old and table in context.db_new:
-            print(generate_sql(context.db_old[table], context.db_new[table], db_type=context.db_type), file=output)
+            print(generate_sql(context.db_old[table], context.db_new[table], db_type=_db_type), file=output)
         elif table in context.db_old:
             print(f"DROP TABLE {table};", file=output)
         else:
-            print(generate_sql(context.db_new[table], db_type=context.db_type), file=output)
+            print(generate_sql(context.db_new[table], db_type=_db_type), file=output)
         print("-- END OF MIGRATION --", file=output)
 
     output.seek(0)
@@ -648,7 +651,7 @@ def _build_edwh_migrations(
 def _format_and_write_sql_output(
     file: io.StringIO,
     output_file: Path | str | io.StringIO | None,
-    output_format: SUPPORTED_OUTPUT_FORMATS = DEFAULT_OUTPUT_FORMAT,
+    output_format: Optional[SUPPORTED_OUTPUT_FORMATS] = DEFAULT_OUTPUT_FORMAT,
     is_typedal: bool = False,
     default_migration_name: Optional[str] = None,
 ) -> bool:
@@ -685,7 +688,7 @@ def _format_and_write_sql_output(
             output_file if isinstance(output_file, Path) else None,
             default_migration_name=default_migration_name,
         )
-    elif output_format in {"default", "sql"} or not output_format:
+    elif not output_format or output_format in {"default", "sql"}:
         contents = "\n".join(contents.split("-- END OF MIGRATION --"))
     else:
         raise ValueError(
@@ -901,7 +904,7 @@ def render_schema_from_code(
             catch["_uniq"] = uniq  # function to make a list unique without changing order
             catch["_excl"] = excl  # function to exclude items from a list
 
-            exec(generated_code, catch)  # nosec: B102
+            exec(generated_code, catch)  # noqa: S102
 
             context = RenderContext(
                 db_old=typing.cast(DummyDAL, catch["db_old"]),
@@ -986,7 +989,7 @@ def render_schema_from_code(
             retry_counter = 0
         finally:
             # reset:
-            typing.TYPE_CHECKING = False
+            typing.TYPE_CHECKING = False  # ty: ignore[invalid-assignment]  # intentionally reassigning the constant
 
         if retry_counter < 1:  # pragma: no cover
             rich.print(
@@ -1052,7 +1055,7 @@ def handle_cli(
 def find_file_contents(
     filename: Optional[str] = None,
     function: Optional[str | tuple[str, ...]] = None,
-    prompt_description="table definition",
+    prompt_description: str = "table definition",
     found_functions: list[str] | None = None,
     default_version: str = "stdin",
     file_version: Optional[str] = None,
@@ -1158,7 +1161,7 @@ def core_create(
     Raises:
         ValueError: If the source file cannot be found or if no tables could be found in the code.
     """
-    mut_functions = []
+    mut_functions: list[str] = []
     text = find_file_contents(
         filename,
         function,

@@ -24,7 +24,7 @@ SUPPORTED_OUTPUT_FORMATS = _SUPPORTED_OUTPUT_FORMATS | None
 DEFAULT_OUTPUT_FORMAT: SUPPORTED_OUTPUT_FORMATS = "default"
 
 
-class SQLAdapter(_SQLAdapter):  # type: ignore
+class SQLAdapter(_SQLAdapter):
     """
     Typing friendly version of pydal's SQL Adapter.
     """
@@ -33,11 +33,21 @@ class SQLAdapter(_SQLAdapter):  # type: ignore
 empty = Empty()
 
 
-class UniversalSet(dict):
-    def __contains__(self, _) -> bool:
+class UniversalSet(dict[str, Any]):
+    """
+    Dict that claims to contain every key and falls back to returning the key itself.
+    """
+
+    def __contains__(self, _: object) -> bool:
+        """
+        Every key is considered present.
+        """
         return True
 
-    def __getitem__(self, item):
+    def __getitem__(self, item: str) -> Any:
+        """
+        Return the stored value, or the key itself if it is missing.
+        """
         try:
             return super().__getitem__(item)
         except KeyError:
@@ -59,11 +69,13 @@ class CustomAdapter(SQLAdapter):
             warnings.warn("Prevented attempt to execute query while migrating.")
 
     @property
-    def types(self):
-        # special type that ensures 'x in types' is always true
+    def types(self) -> UniversalSet:
+        """
+        Special type that ensures 'x in types' is always true.
+        """
         return UniversalSet(super().types)
 
-    def id_query(self, _: Any) -> Empty:  # pragma: no cover
+    def id_query(self, table: Any) -> Empty:  # noqa: ARG002  # pragma: no cover
         """
         Normally generates table._id != None.
         """
@@ -86,7 +98,7 @@ class CustomAdapter(SQLAdapter):
         return empty
 
 
-class DummyDAL(pydal.DAL):  # type: ignore
+class DummyDAL(pydal.DAL):
     """
     Subclass of DAL that disables committing.
     """
@@ -115,7 +127,8 @@ class DummyDAL(pydal.DAL):  # type: ignore
 try:
     import typedal
 
-    class DummyTypeDAL(typedal.TypeDAL, DummyDAL):
+    # DummyDAL.__call__ intentionally differs from TypeDAL.__call__ (it must not build a query)
+    class DummyTypeDAL(typedal.TypeDAL, DummyDAL):  # ty: ignore[incompatible-method-override]
         """
         Variant of DummyDAL for TypeDAL.
         """
@@ -133,4 +146,4 @@ try:
             super().__init__(*args, **settings)
 
 except ImportError:  # pragma: no cover
-    DummyTypeDAL = DummyDAL  # type: ignore
+    DummyTypeDAL = DummyDAL

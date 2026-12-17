@@ -3,7 +3,6 @@ Contains helpers for core.
 """
 
 import tempfile
-import types
 import typing
 from contextlib import contextmanager
 from pathlib import Path
@@ -37,7 +36,8 @@ def flatten(it: Recurse[T]) -> list[T]:
     return list(generator)
 
 
-ANY_TYPE = type | types.UnionType | typing.Type[typing.Any] | typing._SpecialForm
+# a class, union, Literal etc.: typing's special forms share no usable common type
+ANY_TYPE = typing.Any
 
 
 def _get_typing_args_recursive(some: ANY_TYPE) -> list[type]:
@@ -116,7 +116,7 @@ def TempdirOrExistingDir(folder_path: typing.Optional[str | Path] = None) -> typ
         yield folder_path
 
 
-def detect_typedal(code: str):
+def detect_typedal(code: str) -> bool:
     """
     Check if TypeDAL is imported somewhere in the code.
     """

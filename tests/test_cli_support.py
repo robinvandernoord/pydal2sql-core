@@ -12,6 +12,7 @@ from contextlib_chdir import chdir
 
 from src.pydal2sql_core.cli_support import (
     _format_and_write_sql_output,
+    _write_output,
     core_alter,
     core_create,
     ensure_no_migrate_on_real_db,
@@ -500,3 +501,54 @@ def test_indent():
         
                     """):
         assert core_create(magic=True, db_type="sqlite")
+
+
+def test_drop_table():
+    code_before = """
+    db.define_table("person", Field("name"))
+    db.define_table("pet", Field("name"))
+    """
+    code_after = """
+    db.define_table("person", Field("name"))
+    """
+    output = io.StringIO()
+
+    assert handle_cli(
+        textwrap.dedent(code_before),
+        textwrap.dedent(code_after),
+        db_type="sqlite",
+        output_file=output,
+    )
+    output.seek(0)
+    sql = output.read()
+
+    assert "DROP TABLE pet;" in sql
+    assert "DROP TABLE person;" not in sql
+
+
+def test_write_output_to_string_path(tmp_path, capsys):
+    assert _write_output("SELECT 1;", "-")
+    assert capsys.readouterr().out.strip() == "SELECT 1;"
+
+    target = tmp_path / "output.sql"
+    assert _write_output("SELECT 1;", str(target), output_description="query")
+    assert "Written query" in capsys.readouterr().out
+    assert target.read_text() == "SELECT 1;"
+
+
+def test_import_error_in_imported_module(tmp_path, monkeypatch):
+    # a local module that fails on an import deeper down (so the ImportError has a `path`):
+    (tmp_path / "broken_dependency.py").write_text("from os import does_not_exist\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    code = """
+    import broken_dependency
+
+    db.define_table("person", Field("name"))
+    """
+    output = io.StringIO()
+
+    # the faulty import line is removed and the rest of the code still works:
+    assert handle_cli("", textwrap.dedent(code), db_type="sqlite", output_file=output)
+    output.seek(0)
+    assert "CREATE TABLE" in output.read()

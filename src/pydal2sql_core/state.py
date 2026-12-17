@@ -1,3 +1,7 @@
+"""
+Application state and pyproject.toml config loading for the pydal2sql cli.
+"""
+
 import inspect
 import operator
 import sys
@@ -227,7 +231,21 @@ def _get_pydal2sql_config(overwrites: dict[str, Any], toml_path: Optional[str | 
     return config
 
 
-def get_pydal2sql_config(toml_path: str = None, verbosity: Verbosity = DEFAULT_VERBOSITY, **overwrites: Any) -> Config:
+def _get_default_config(overwrites: dict[str, Any]) -> Config:
+    """
+    Build a Config with only default values, updated with the cli arguments.
+
+    Config (a configuraptor TypedConfig) does not accept keyword arguments,
+    so the overwrites have to be applied with .update() instead of Config(**overwrites).
+    """
+    config = Config()
+    config.update(**overwrites)
+    return config
+
+
+def get_pydal2sql_config(
+    toml_path: Optional[str] = None, verbosity: Verbosity = DEFAULT_VERBOSITY, **overwrites: Any
+) -> Config:
     """
     Load the relevant pyproject.toml config settings.
 
@@ -252,7 +270,7 @@ def get_pydal2sql_config(toml_path: str = None, verbosity: Verbosity = DEFAULT_V
         elif verbosity > 2:
             # verbosity = verbose
             print("Error parsing pyproject.toml, falling back to defaults.", file=sys.stderr)
-        return Config(**overwrites)
+        return _get_default_config(overwrites)
 
 
 @dataclass()
