@@ -26,7 +26,7 @@ dependencies = [
     "witchery >= 0.3.0",
     "TypeDAL >= 6.1.3", # first release that imports from both pydal layouts
 ]
-version = "0.7.5"
+version = "0.7.6"
 
 [project.optional-dependencies]
 dev = [
